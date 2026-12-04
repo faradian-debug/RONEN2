@@ -1,0 +1,440 @@
+// ---------- הצעות מחיר ----------
+// הצעה = פרטי לקוח + סעיפי שירות (כל סעיף ושורה עם ✓) + "האותיות הגדולות" + תנאי תשלום + נספחים.
+// רק מה שמסומן נכנס למסמך המודפס. הנוסחים והמחירים הם ברירת מחדל ואפשר לשנות אותם בכל הצעה.
+// משתמש בפונקציות ובנתונים מהקובץ הראשי (db, col, esc, js, uid, today, fail, goTab).
+
+const QUOTE_STATUS = { draft: 'טיוטה', sent: 'נשלחה', approved: 'אושרה', rejected: 'נדחתה' };
+const QUOTE_OPENING = 'בהמשך לשיחתנו ולאחר קבלת חומר רקע ראשוני, הנני מתכבד להעביר אליך הצעת מחיר לביצוע הפעולות עליהן דנו בשיחתנו.';
+const BLANK = '___';
+
+const QUOTE_CATALOG = [
+  { key: 'background', title: 'איתור, חקירת רקע ומידענות',
+    text: 'במסגרת חקירה זו נפעל לקבל מידע אודות זהות הנבדק, נערוך בדיקה לגבי פועלו ודרכי ההתקשרות עימו, וכן בדיקת היתכנות ליצירת קשר ראשוני עם מקורבים אליו. חקירות אלו יבוצעו "מרחוק" (הצלבת מידע, חיפוש במאגרים ומידענות), ללא מגע עם הנבדק.',
+    lines: [`חקירת רקע ומידענות: ${BLANK} ₪.`] },
+  { key: 'tracking', title: 'מעקבים',
+    text: 'מעקבים אחר הנבדק במטרה לבחון ולתעד את התנהלותו, פעולותיו, עיסוקו וסביבת חייו, ולאסוף מידע אודות נחקרים פוטנציאליים מהם ניתן לדלות מידע רלוונטי. המעקב יבוצע ע"י שני חוקרים בעלי רישיון מטעם משרד המשפטים ובעלי ותק של מעל 5 שנים במעקבים.',
+    lines: ['מעקב ע"י צוות של שני חוקרים: 600 ₪ לשעה לצוות, וכן 10 ₪ לק"מ נסיעה לשני כלי הרכב.',
+      'במידה ונדרש עוקב נוסף: 250 ₪ לשעה ו-6 ₪ לק"מ נסיעה.',
+      'המחירים כוללים צילום תמונות ווידאו ו/או הקלטה קולית, לפי הצורך והיכולת.'] },
+  { key: 'cover', title: 'חקירות בכיסוי',
+    text: 'פגישות וחקירות בכיסוי עם הנבדק ו/או עם נחקרים נוספים, לצורך קבלת מידע ותיעודו.',
+    lines: ['חקירה פרונטאלית בכיסוי עם הנבדק: 5,000 ₪ לפגישה (ועוד 5 ₪ לק"מ נסיעה עד למקום הפגישה וחזרה).',
+      'פגישה נוספת עם אותו נחקר: 2,500 ₪.',
+      'במידה ואדם אחר מגיע לפגישה במקום הנבדק: 3,000 ₪.',
+      'במידה והצוות ייאלץ לחזור ולהיפגש עם הנבדק במועד אחר: 3,000 ₪.',
+      'חקירה פרונטאלית בכיסוי של נחקר נוסף באותו מעמד: 3,000 ₪.',
+      'חקירה טלפונית בכיסוי: 1,000 ₪ לשיחה.',
+      'במידה ויידרשו שני חוקרים למפגש עם הנבדק: תוספת של 1,500 ₪.'] },
+  { key: 'elicit', title: 'דיבוב',
+    text: 'הפעלת מדובב מיומן הפועל בכיסוי מלא ליצירת קשר עם הנבדק במעגליו הטבעיים, העמקת האמון ודיבובו, תוך תיעוד הפגישות.',
+    lines: ['חיבור, פגישה ראשונה ויצירת מגע: 5,000 ₪.',
+      'פגישה נוספת עם הנבדק: 4,000 ₪ לפגישה.',
+      'שיחות טלפון בכיסוי: 1,000 ₪.',
+      'הבאת איש מקצוע / מומחה לצורך הכיסוי והעמקת האמון: 2,500 ₪.',
+      'עלות הפעילות עצמה (כגון תשלום עבור נסיעה או שירות מהנבדק) תחויב בנוסף, לפי התיעוד.',
+      'לאחר 2 פגישות יבחן הצוות את הממצאים. במידה ויידרשו פגישות נוספות, הנושא ייבחן בהתאם לצורך המבצעי.'] },
+  { key: 'elicitTracking', title: 'דיבוב משולב במעקבים',
+    text: 'שילוב מעקבים להכרת סדר היום של הנבדק, מקומות הבילוי והפגישות שלו, לצורך תכנון נקודת המפגש של המדובב עם הנבדק ויצירת הקשר באופן טבעי.',
+    lines: ['מעקב מקדים ע"י צוות של שני חוקרים: 600 ₪ לשעה לצוות, וכן 10 ₪ לק"מ נסיעה.',
+      'חיבור ופגישה ראשונה של המדובב עם הנבדק: 5,000 ₪.',
+      'פגישות המשך עם הנבדק: 4,000 ₪ לכל פגישה.'] },
+  { key: 'cyber', title: 'סייבר ורשתות חברתיות',
+    text: 'התחקות אחר פועלו של הנבדק ברשתות החברתיות, כניסה בכיסוי לקבוצות ולאתרים בהם הוא פעיל, והכרת הנבדק לעומק: משפחה, עסקים, סכסוכים, חובות ומחלוקות.',
+    lines: ['התחקות ברשתות ואיתור סכסוכים ומחלוקות: 6,000 ₪.',
+      'כניסה בכיסוי לקבוצות ויצירת קשר ראשוני עם הנבדקים: 14,000 ₪ (חקירה זו עשויה להימשך שבועות רבים).'] },
+  { key: 'financial', title: 'חקירה כלכלית',
+    text: 'בדיקת מצבו הכלכלי של הנבדק: נכסים (מקרקעין ורכבים), חברות ותאגידים בהם הוא בעל מניות או בעל תפקיד, עיקולים, תיקי הוצאה לפועל, הליכי חדלות פירעון וחובות, וכן איתור מקורות הכנסה.',
+    lines: [`חקירה כלכלית מקיפה: ${BLANK} ₪.`, `איתור נכסים וחשבונות נוספים לפי הצורך: ${BLANK} ₪.`] },
+  { key: 'sweep', title: 'בדיקת האזנות סתר',
+    text: 'סריקה אלקטרונית מקצועית לאיתור אמצעי האזנה, מצלמות נסתרות ואמצעי מעקב (כגון GPS) בבית, במשרד או ברכב, וכן בדיקת הטלפון הנייד לאיתור תוכנות ריגול.',
+    lines: [`סריקת משרד / דירה: ${BLANK} ₪.`, `סריקת רכב: ${BLANK} ₪.`, `בדיקת טלפון נייד: ${BLANK} ₪.`, 'בסיום הבדיקה יימסר דו"ח ממצאים.'] },
+  { key: 'cameras', title: 'התקנת מצלמות סמויות',
+    text: 'התקנה והפעלה של מצלמות ו/או אמצעי הקלטה סמויים, בהתאם לחוק ובמקום שבשליטת המזמין, לצורך תיעוד האירועים הרלוונטיים.',
+    lines: [`התקנה והפעלה: ${BLANK} ₪.`, `השכרת ציוד: ${BLANK} ₪ ליום.`, `פירוק הציוד והעברת התיעוד: ${BLANK} ₪.`] },
+  { key: 'police', title: 'שיתוף פעולה עם המשטרה',
+    text: 'ריכוז הראיות שנאספו לתיק מסודר, ליווי המזמין בהגשת תלונה ותיאום מול גורמי האכיפה, לרבות העברת חומרים לפי הצורך.',
+    lines: [`הכנת תיק ראיות וליווי בהגשת התלונה: ${BLANK} ₪.`, `ליווי מול גורמי האכיפה: ${BLANK} ₪ לשעה.`] },
+  { key: 'report', title: 'דו"ח חקירה',
+    text: 'בסיום החקירה ועם תשלום יתרת החוב יימסר למזמין דו"ח מסכם, בצירוף התיעוד (תמונות, הקלטות וסרטונים).',
+    lines: [] },
+];
+
+// "האותיות הגדולות" – on: מסומן כברירת מחדל. {origin} = מוצא הנסיעות מפרטי המשרד
+const QUOTE_TERMS = [
+  { on: true, text: 'המחירים הנ"ל אינם כוללים מע"מ.' },
+  { on: true, text: 'יציאה לפעילות מעקב מותנית במינימום 5 שעות.' },
+  { on: true, text: 'שעות פעילות ונסיעות יחושבו מ{origin} וחזרה.' },
+  { on: true, text: 'ביטול מעקב פחות מ-12 שעות לפני מועדו יחויב בתשלום 5 שעות מעקב.' },
+  { on: true, text: 'המחירים הנ"ל אינם כוללים הוצאות נדרשות כגון חניה, כבישי אגרה ומסעדות (בכפוף להצגת קבלות).' },
+  { on: true, text: 'מחיר שעת מעקב הינו ליום חול. בשבת (מכניסת שבת ועד יום א\' ב-6:00) 150%, ובחגים 200%.' },
+  { on: true, text: 'עדות בבית משפט – 3,000 ₪ לחוקר.' },
+  { on: false, text: 'חתימה על תצהיר ו/או הכנה לפני משפט – 3,000 ₪.' },
+  { on: false, text: 'במקרה של הרחבת החקירה ו/או בקשה לחקירות נוספות, ייקבע מחיר בנפרד ומראש, בטרם תחילת הפעילות.' },
+  { on: false, text: 'חומר החקירה יוותר בידי משרד החקירות עד לפירעון הסופי וגמר החשבון.' },
+  { on: true, text: 'מיותר לציין כי החקירות תבוצענה במסגרת החוק בלבד.' },
+  { on: true, text: 'לתשומת לב המזמין, על פי חוק חוקרים פרטיים, חוקר פרטי לא יקבל ולא יתנה את שכרו בכפוף לתוצאות החקירה.' },
+];
+const QUOTE_PAYMENT = [
+  { on: true, text: 'הפעילות תתבצע לאחר העברת מקדמה על סך 5,000 ₪ פלוס מע"מ, בהעברה בנקאית.' },
+  { on: false, text: 'הפעילות תתבצע לאחר העברת 50% מהעלות הצפויה כמקדמה, בהעברה בנקאית.' },
+  { on: false, text: 'מעקבים – מקדמה בכל יום מעקב על סך 5,000 ₪, ותשלום היתרה בסיום יום הפעילות.' },
+  { on: false, text: 'יתרת התשלום תשולם לא יאוחר מ-3 ימי עסקים מיום קבלת דו"ח החקירה.' },
+  { on: false, text: 'תשלום מראש.' },
+];
+// חוזה העבודה – נספח עם חתימת המזמין. {office} = שם המשרד מפרטי המשרד
+const CONTRACT_CLAUSES = [
+  'מבצע החקירה בפועל ייחשב משרד החקירות {office} ו/או מי שימונה על ידו (להלן: "משרד החקירות").',
+  'המזמין יהא האדם או הישות ששמו יצוין בחוזה זה כמזמין העבודה (להלן: "המזמין"). בכל מקרה אחר, האדם החתום על הזמנה זו מתחייב אישית בכל האחריות הנובעת מההזמנה.',
+  'המזמין מתחייב למסור למשרד החקירות את כל המידע שברשותו הנוגע לנושא החקירה ולעצם ביצועה, כולל כל מידע שנאסף על ידי משרד חקירות ו/או גוף אחר, ולעדכן את מבצע החקירה בכל פרט נוסף שייוודע לו במהלך החקירה.',
+  'משרד החקירות לא יבצע חקירה לגבי מקרה שנידון בבית משפט ו/או נמצא בחקירה משטרתית, כאשר עצם החקירה תהווה עבירה על החוק.',
+  'במידה ובמהלך החקירה יתברר כי הפרטים שמסר המזמין אינם נכונים ו/או שהזמנת העבודה מיועדת למטרה בלתי חוקית, יהא משרד החקירות זכאי להפסיק את ביצוע העבודה, ויהא זכאי למלוא השכר המוסכם עד לרגע הפסקת העבודה.',
+  'המזמין מתחייב למסור למשרד החקירות את כל הידוע לו בדבר כל סיכון אפשרי עקב ביצוע העבודה, לרבות סיכונים הנוגעים להליכים משפטיים.',
+  'המזמין מקנה למבצע החקירה את הסמכות המלאה להחליט בדבר שיטת ניהול העבודה, ומוותר מראש על כל טענה לפיה ניתן היה להשיג בניהול אחר של העבודה מידע אחר מזה שהושג בפועל.',
+  'המזמין או מי מטעמו לא יבצע במקביל לעבודה כל פעולה בנושא מיוזמתו ושלא בידיעת משרד החקירות.',
+  'משרד החקירות אינו מתחייב לדווח למזמין על הדרכים, האמצעים או המקורות ששימשו להשגת המידע.',
+  'משרד החקירות יספק את המידע כפי שמצא בעת ביצוע העבודה, ואין לו מחויבות לספק למזמין מידע כפי ציפיותיו. בחילוקי דעות לגבי נכונות דו"ח העבודה תקבע גרסת משרד החקירות, אלא אם המזמין המציא השגות מוכחות אחרות.',
+  'החתום על חוזה זה מטעם המזמין יהא אחראי וערב באופן אישי לתשלום עבור ביצוע העבודה.',
+  'במידה והמזמין אינו עומד בהתחייבותו הכספית, יהא משרד החקירות זכאי לעכב ו/או להפסיק את ביצוע העבודה, ויהא זכאי לתשלום יחסי בהתאם לעבודה שבוצעה.',
+  'במידה והחקירה כוללת מעקבים, הפסקת מעקב עקב ניתוק קשר עם האובייקט, קושי טכני או שיקול דעת משרד החקירות, תחייב את המזמין בהוצאות עד לשלב ההפסקה ועד לחזרת החוקרים למשרד.',
+  'רישומי משרד החקירות בכל הנוגע להוצאות, לשעות העבודה ולמרחקי הנסיעה יחייבו את המזמין לכל דבר ועניין.',
+  'המזמין מצהיר כי הזמנת העבודה היא למטרות שאינן פליליות ו/או שאינן לצורך ביצוע עבירה, וכי ידוע לו שאם יעלה חשד מבוסס לעבירה פלילית, משרד החקירות יהא רשאי לפנות לגורמים המתאימים וליידעם בנושא.',
+  'המזמין מצהיר כי לא קיים משרד חקירות אחר שמטפל, נכון להיום, בנושא חקירה זו, וכי לא קיימת מחלוקת כספית או אחרת עם משרד חקירות אחר שטיפל בה.',
+];
+const RETURN_CLAUSE = 'כמתבקש על פי החוק*, אנו מחזירים לכם בזאת את כל המסמכים ו/או האישורים ו/או התמונות ו/או קבצי האודיו ו/או קבצי הווידאו ו/או כל מידע אחר שנמסר לנו, בין שבכתב, בין שבדפוס ובין שבכל מדיה אחרת. כמו כן, אנו מצרפים לדו"ח את כל חומר החקירה והראיות המקוריים שנאספו על ידינו במהלך החקירה.';
+const RETURN_NOTE = '* חוק חוקרים פרטיים – פרק ג\', חובת החזקת מסמכים וחומר – סעיף 15א.';
+const CONFIDENTIAL_CLAUSE = 'כל האינפורמציה הנמסרת על ידינו מיועדת, באופן הסודי ביותר, אך ורק עבור המזמין לבדו, והמזמין יהיה אחראי לכל תוצאה ו/או נזק העלולים להיגרם מחמת השימוש באינפורמציה או גילויה לאחרים. האינפורמציה אינה מבוססת תמיד על עובדות חותכות, אלא בנויה על ידיעות שנאספו על ידי חוקרים פרטיים.';
+const CLOSING = 'תודה על ההזדמנות להגיש הצעת מחיר לתיק חקירה זה. אנו מצפים להשלים את תיק החקירה לשביעות רצונך.';
+const PS = 'נ.ב. אם ברצונך לדון בפרטים הכלולים בהצעת מחיר זו, בתנאי התשלום, או אם דרוש לך מידע נוסף, אנא צור קשר טלפוני.';
+
+// פרטי המשרד לכותרת ההצעה – פרופיל נפרד להצעות שלי ולהצעות עם אלון
+const OFFICE_FIELDS = [
+  ['name', 'שם המשרד'], ['subtitle', 'תיאור (למשל: חקירות ושירותי מידע)'], ['license', 'מספר רישיון / ח.פ.'],
+  ['phone', 'טלפון'], ['email', 'אימייל'], ['address', 'כתובת'], ['origin', 'מוצא הנסיעות (עיר)'],
+  ['bank', 'פרטי חשבון להעברה'], ['signer', 'שם החותם'], ['signerTitle', 'תפקיד החותם'],
+];
+const officeOf = owner => (db.settings.find(d => d.id === 'office') || {})[owner] || {};
+const fill = (s, o) => s.replace('{origin}', o.origin || 'המשרד').replace('{office}', o.name || '');
+
+let qDraft = null, qId = null; // ההצעה שבעריכה
+
+function nextQuoteNumber() {
+  return Math.max(1000, ...db.quotes.map(q => parseInt(q.number) || 0)) + 1;
+}
+function newQuote(owner) {
+  const o = officeOf(owner);
+  return {
+    number: String(nextQuoteNumber()), date: today(), owner, status: 'draft',
+    client: '', subject: '', opening: QUOTE_OPENING, goals: '',
+    targetOn: false, target: { name: '', address: '', phone: '' },
+    sections: QUOTE_CATALOG.map(s => ({ key: s.key, title: s.title, enabled: false, text: s.text, lines: s.lines.map(text => ({ text, enabled: true })) })),
+    planOn: false, plan: '',
+    terms: QUOTE_TERMS.map(t => ({ text: fill(t.text, o), enabled: t.on })),
+    payment: QUOTE_PAYMENT.map(t => ({ text: t.text, enabled: t.on })),
+    bankOn: true, closingOn: true, confidentialOn: false, returnOn: false, contractOn: false
+  };
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// ---------- רשימת ההצעות ----------
+const quotesSec = document.getElementById('quotes');
+quotesSec.innerHTML = `
+  <div class="qlist">
+    <div class="toolbar">
+      <h2>הצעות מחיר</h2>
+      <input id="qSearch" placeholder="חיפוש לקוח או נושא...">
+      <button class="btn" onclick="openOfficeForm()">פרטי המשרד</button>
+      <button class="btn primary" onclick="editQuote(null, 'mine')">+ הצעת מחיר חדשה</button>
+      <button class="btn primary" onclick="editQuote(null, 'alon')">+ הצעה חדשה עם אלון</button>
+    </div>
+    <div class="card"><div class="table-wrap"><table id="qTable"></table></div></div>
+  </div>
+  <div id="qEditor" hidden></div>`;
+document.getElementById('qSearch').oninput = () => renderQuotes();
+
+function renderQuotes() {
+  if (qId !== null || qDraft) return; // לא מרנדרים מחדש באמצע עריכה
+  const q = document.getElementById('qSearch').value.trim().toLowerCase();
+  const list = db.quotes.filter(x => !q || [x.client, x.subject, x.number].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (parseInt(b.number) || 0) - (parseInt(a.number) || 0));
+  const t = document.getElementById('qTable');
+  if (!list.length) {
+    t.innerHTML = `<tr><td class="empty">${db.quotes.length ? 'לא נמצאו הצעות' : 'עדיין אין הצעות מחיר. לחצו "+ הצעת מחיר חדשה"'}</td></tr>`;
+    return;
+  }
+  t.innerHTML = '<tr><th>מס\'</th><th>תאריך</th><th>לקוח</th><th>הנדון</th><th>בשם</th><th>שירותים</th><th>סטטוס</th><th></th></tr>' +
+    list.map(x => `<tr>
+      <td>${esc(x.number)}</td>
+      <td>${fmtDate(x.date)}</td>
+      <td><b>${esc(x.client)}</b></td>
+      <td class="wrap">${esc(x.subject)}</td>
+      <td>${x.owner === 'alon' ? 'עם אלון' : 'שלי'}</td>
+      <td class="wrap" style="font-size:13px">${esc((x.sections || []).filter(s => s.enabled).map(s => s.title).join(' · '))}</td>
+      <td><span class="badge ${x.status === 'approved' ? 'open' : ''}">${QUOTE_STATUS[x.status] || ''}</span></td>
+      <td><button class="link" onclick="editQuote(${js(x.id)})">עריכה</button>
+          <button class="link" onclick="printQuote(${js(x.id)})">הדפסה / PDF</button>
+          <button class="link" onclick="duplicateQuote(${js(x.id)})">שכפול</button>
+          <button class="link danger" onclick="deleteQuote(${js(x.id)})">מחיקה</button></td>
+    </tr>`).join('');
+}
+
+function deleteQuote(id) {
+  const x = db.quotes.find(q => q.id === id);
+  if (!confirm(`למחוק את הצעת המחיר מס' ${x.number}?`)) return;
+  col('quotes').doc(id).delete().catch(fail);
+}
+function duplicateQuote(id) {
+  const { id: _, ...x } = clone(db.quotes.find(q => q.id === id));
+  editQuote(null, x.owner, { ...x, number: String(nextQuoteNumber()), date: today(), status: 'draft' });
+}
+
+// ---------- עורך ההצעה ----------
+function editQuote(id, owner, preset) {
+  qId = id || null;
+  qDraft = id ? clone(db.quotes.find(q => q.id === id)) : (preset || newQuote(owner));
+  delete qDraft.id;
+  document.querySelector('#quotes .qlist').hidden = true;
+  document.getElementById('qEditor').hidden = false;
+  renderQuoteEditor();
+  window.scrollTo(0, 0);
+}
+function closeQuoteEditor() {
+  qId = null; qDraft = null;
+  document.querySelector('#quotes .qlist').hidden = false;
+  document.getElementById('qEditor').hidden = true;
+  renderQuotes();
+}
+
+// שדה שמתעדכן ישירות ב-qDraft לפי data-path (למשל sections.2.lines.0.text)
+const qInput = (path, value, attrs = '') => `<input data-path="${path}" value="${esc(value)}" ${attrs}>`;
+const qArea = (path, value, rows = 3) => `<textarea data-path="${path}" rows="${rows}">${esc(value)}</textarea>`;
+const qCheck = (path, on, rerender = true) => `<input type="checkbox" data-path="${path}" ${on ? 'checked' : ''} ${rerender ? 'data-rerender="1"' : ''}>`;
+
+// רשימת שורות עם ✓ (שורות מחיר, אותיות גדולות, תנאי תשלום)
+function qLines(path, lines, addLabel) {
+  return `<div class="qlines">${lines.map((l, i) => `
+      <div class="qline ${l.enabled ? '' : 'off'}">
+        ${qCheck(`${path}.${i}.enabled`, l.enabled)}
+        ${qInput(`${path}.${i}.text`, l.text)}
+        <button type="button" class="link danger" onclick="qRemove('${path}', ${i})" title="מחיקת השורה">✕</button>
+      </div>`).join('')}
+    <button type="button" class="link" onclick="qAdd('${path}')">+ ${addLabel}</button></div>`;
+}
+const getPath = path => path.split('.').reduce((o, k) => o[k], qDraft);
+function qRemove(path, i) { getPath(path).splice(i, 1); renderQuoteEditor(); }
+function qAdd(path) { getPath(path).push({ text: '', enabled: true }); renderQuoteEditor(); }
+function qAddSection() {
+  qDraft.sections.push({ key: 'custom', title: 'סעיף נוסף', enabled: true, text: '', lines: [{ text: '', enabled: true }] });
+  renderQuoteEditor();
+}
+function qRemoveSection(i) { qDraft.sections.splice(i, 1); renderQuoteEditor(); }
+
+function renderQuoteEditor() {
+  const q = qDraft, el = document.getElementById('qEditor');
+  const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
+  el.innerHTML = `
+    <div class="toolbar no-print">
+      <button class="btn" onclick="closeQuoteEditor()">חזרה לרשימה</button>
+      <h2>${qId ? 'עריכת הצעת מחיר' : 'הצעת מחיר חדשה'} ${q.owner === 'alon' ? '– עם אלון' : ''}</h2>
+      <span id="qSaved" class="muted"></span>
+      <button class="btn" onclick="previewQuote()">תצוגה והדפסה</button>
+      ${qId && q.status === 'approved' ? `<button class="btn" onclick="quoteToProject()">פתיחת פרוייקט מההצעה</button>` : ''}
+      <button class="btn primary" onclick="saveQuote()">שמירה</button>
+    </div>
+
+    <div class="card">
+      <div class="qgrid">
+        <div class="field"><label>מס' הצעה</label>${qInput('number', q.number)}</div>
+        <div class="field"><label>תאריך</label>${qInput('date', q.date, 'type="date"')}</div>
+        <div class="field"><label>סטטוס</label><select data-path="status">${Object.entries(QUOTE_STATUS).map(([k, l]) => opt(k, q.status, l)).join('')}</select></div>
+        <div class="field"><label>בשם</label><select data-path="owner" data-rerender="1">${opt('mine', q.owner, 'הפרטים שלי')}${opt('alon', q.owner, 'עם אלון')}</select></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>לכבוד (שם הלקוח)</label>${qInput('client', q.client, 'autocomplete="off"')}</div>
+        <div class="field"><label>הנדון</label>${qInput('subject', q.subject, 'placeholder="למשל: הצעת מחיר לביצוע דיבוב" autocomplete="off"')}</div>
+      </div>
+      <div class="field"><label>פתיחה</label>${qArea('opening', q.opening, 2)}</div>
+      <div class="field"><label>מטרות החקירה כפי שהוצגו לנו</label>${qArea('goals', q.goals, 3)}</div>
+      <label class="qtoggle">${qCheck('targetOn', q.targetOn)} פרטי הנבדק</label>
+      ${q.targetOn ? `<div class="qgrid">
+        <div class="field"><label>שם</label>${qInput('target.name', q.target.name, 'autocomplete="off"')}</div>
+        <div class="field"><label>כתובת</label>${qInput('target.address', q.target.address, 'autocomplete="off"')}</div>
+        <div class="field"><label>טלפון</label>${qInput('target.phone', q.target.phone, 'autocomplete="off"')}</div>
+      </div>` : ''}
+    </div>
+
+    <h3>השירותים – מסמנים ✓ את מה שנכלל בהצעה</h3>
+    ${q.sections.map((s, i) => `
+      <div class="card qsection ${s.enabled ? 'on' : ''}">
+        <label class="qtoggle big">${qCheck(`sections.${i}.enabled`, s.enabled)} ${esc(s.title)}</label>
+        ${s.enabled ? `
+          <div class="field"><label>כותרת הסעיף</label>${qInput(`sections.${i}.title`, s.title)}</div>
+          <div class="field"><label>תיאור</label>${qArea(`sections.${i}.text`, s.text, 3)}</div>
+          <label class="hint">שורות מחיר (רק המסומנות ייכנסו להצעה)</label>
+          ${qLines(`sections.${i}.lines`, s.lines, 'שורה')}
+          ${s.key === 'custom' ? `<button type="button" class="link danger" onclick="qRemoveSection(${i})">מחיקת הסעיף</button>` : ''}` : ''}
+      </div>`).join('')}
+    <button class="btn" onclick="qAddSection()" style="margin-bottom:16px">+ סעיף חופשי</button>
+
+    <div class="card">
+      <label class="qtoggle big">${qCheck('planOn', q.planOn)} תוכנית העבודה / שלבים</label>
+      ${q.planOn ? `<div class="field"><label>שלב בכל שורה</label>${qArea('plan', q.plan, 4)}</div>` : ''}
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">האותיות הגדולות</h3>
+      ${qLines('terms', q.terms, 'תנאי')}
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">תנאי תשלום</h3>
+      ${qLines('payment', q.payment, 'תנאי תשלום')}
+      <label class="qtoggle">${qCheck('bankOn', q.bankOn, false)} להוסיף את פרטי החשבון להעברה (מ"פרטי המשרד")</label>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">סיום ונספחים</h3>
+      <label class="qtoggle">${qCheck('closingOn', q.closingOn, false)} פסקת תודה, חתימה ונ.ב.</label>
+      <label class="qtoggle">${qCheck('confidentialOn', q.confidentialOn, false)} סעיף סודיות המידע</label>
+      <label class="qtoggle">${qCheck('returnOn', q.returnOn, false)} סעיף החזרת מסמכים (חוק חוקרים פרטיים, סעיף 15א)</label>
+      <label class="qtoggle">${qCheck('contractOn', q.contractOn, false)} חוזה העבודה + אישור וחתימת המזמין (בעמוד נפרד)</label>
+    </div>
+    <div class="toolbar">
+      <button class="btn primary" onclick="saveQuote()">שמירה</button>
+      <button class="btn" onclick="previewQuote()">תצוגה והדפסה</button>
+    </div>`;
+}
+// כל שינוי בשדה נשמר ב-qDraft; סימון/ביטול ✓ מצייר מחדש (כדי לפתוח/לסגור סעיף)
+function onQuoteField(e) {
+  const p = e.target.dataset.path;
+  if (!p || !qDraft) return;
+  const keys = p.split('.'), last = keys.pop(), obj = keys.reduce((o, k) => o[k], qDraft);
+  obj[last] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (e.target.dataset.rerender && e.type === 'change') renderQuoteEditor();
+  document.getElementById('qSaved').textContent = 'יש שינויים שלא נשמרו';
+}
+document.getElementById('qEditor').addEventListener('input', onQuoteField);
+document.getElementById('qEditor').addEventListener('change', onQuoteField);
+
+function saveQuote() {
+  const id = qId || uid();
+  col('quotes').doc(id).set(clone(qDraft)).catch(fail);
+  qId = id;
+  const s = document.getElementById('qSaved');
+  if (s) s.textContent = 'נשמר ✓';
+}
+
+// הצעה שאושרה → פרוייקט חדש עם שם, לקוח וסוג (שלי / עם אלון)
+function quoteToProject() {
+  const q = qDraft;
+  openProjectForm(q.owner);
+  projForm.elements.name.value = q.subject.replace(/^הצעת מחיר\s*(ל|–|-)?\s*/, '') || q.client;
+  projForm.elements.client.value = q.client;
+}
+
+// ---------- פרטי המשרד ----------
+const officeDlg = document.createElement('dialog');
+officeDlg.id = 'officeDlg';
+officeDlg.innerHTML = `<form method="dialog" id="officeForm">
+    <h3>פרטי המשרד לכותרת ההצעה</h3>
+    <div class="field"><label>הפרטים עבור</label><select name="profile"><option value="mine">הצעות שלי</option><option value="alon">הצעות עם אלון</option></select></div>
+    ${OFFICE_FIELDS.map(([k, l]) => `<div class="field"><label>${l}</label><input name="${k}" autocomplete="off"></div>`).join('')}
+    <div class="actions">
+      <button class="btn primary" value="save">שמירה</button>
+      <button class="btn" value="cancel" formnovalidate>ביטול</button>
+    </div>
+  </form>`;
+document.body.appendChild(officeDlg);
+const officeForm = officeDlg.querySelector('form');
+let officeEdit = {};
+function loadOfficeProfile() {
+  const o = officeEdit[officeForm.elements.profile.value] || {};
+  OFFICE_FIELDS.forEach(([k]) => officeForm.elements[k].value = o[k] || '');
+}
+function keepOfficeProfile(profile) {
+  officeEdit[profile] = Object.fromEntries(OFFICE_FIELDS.map(([k]) => [k, officeForm.elements[k].value.trim()]));
+}
+function openOfficeForm() {
+  const doc = db.settings.find(d => d.id === 'office') || {};
+  officeEdit = { mine: { ...doc.mine }, alon: { ...doc.alon } };
+  officeForm.elements.profile.value = 'mine';
+  officeForm.elements.profile.dataset.prev = 'mine';
+  loadOfficeProfile();
+  officeDlg.showModal();
+}
+officeForm.elements.profile.onchange = e => {
+  keepOfficeProfile(e.target.dataset.prev);
+  e.target.dataset.prev = e.target.value;
+  loadOfficeProfile();
+};
+officeForm.onsubmit = ev => {
+  if (ev.submitter?.value !== 'save') return;
+  keepOfficeProfile(officeForm.elements.profile.value);
+  col('settings').doc('office').set(officeEdit).catch(fail);
+};
+
+// ---------- המסמך להדפסה ----------
+const printArea = document.createElement('div');
+printArea.id = 'printArea';
+printArea.hidden = true;
+document.body.appendChild(printArea);
+const on = list => (list || []).filter(l => l.enabled && l.text.trim());
+const dotDate = d => d ? d.split('-').reverse().map((p, i) => i === 2 ? p.slice(2) : String(+p)).join('.') : '';
+
+function quoteHtml(q) {
+  const o = officeOf(q.owner);
+  const contact = [o.address, o.phone && 'טל\' ' + o.phone, o.email, o.license].filter(Boolean).map(esc).join(' · ');
+  const sections = q.sections.filter(s => s.enabled);
+  const terms = on(q.terms).concat(on(q.payment));
+  const plan = q.planOn ? q.plan.split('\n').map(s => s.trim()).filter(Boolean) : [];
+  return `
+  <div class="doc">
+    <div class="lh">
+      <div class="lh-name">${esc(o.name || 'שם המשרד')}</div>
+      ${o.subtitle ? `<div class="lh-sub">${esc(o.subtitle)}</div>` : ''}
+      ${contact ? `<div class="lh-contact">${contact}</div>` : ''}
+    </div>
+    <div class="meta"><span>תאריך: ${esc(dotDate(q.date))}</span><span>ה.מ.: ${esc(q.number)}</span></div>
+    <p>לכבוד<br><b>${esc(q.client)}</b><br>ג.נ.,</p>
+    ${q.subject ? `<p class="subj">הנדון: ${esc(q.subject)}</p>` : ''}
+    ${q.opening ? `<p>${esc(q.opening)}</p>` : ''}
+    ${q.goals ? `<p><b>מטרות החקירה כפי שהוצגו לנו:</b> ${esc(q.goals)}</p>` : ''}
+    ${q.targetOn && (q.target.name || q.target.address || q.target.phone) ? `<p><b>פרטי הנבדק:</b><br>
+      ${[q.target.name && 'שם: ' + esc(q.target.name), q.target.address && 'כתובת: ' + esc(q.target.address), q.target.phone && 'טלפון: ' + esc(q.target.phone)].filter(Boolean).join('<br>')}</p>` : ''}
+    ${sections.map((s, i) => `
+      <h4>${i + 1}. ${esc(s.title)}</h4>
+      ${s.text ? `<p>${esc(s.text)}</p>` : ''}
+      ${on(s.lines).length ? `<ul>${on(s.lines).map(l => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}`).join('')}
+    ${plan.length ? `<h4>תוכנית העבודה</h4><ol>${plan.map(l => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
+    ${terms.length ? `<h4 class="big">האותיות הגדולות</h4><ol class="heb">${terms.map(l => `<li>${esc(l.text)}</li>`).join('')}</ol>` : ''}
+    ${q.bankOn && o.bank ? `<p>פרטי חשבון להעברה: ${esc(o.bank)}</p>` : ''}
+    ${q.confidentialOn ? `<p class="small">${esc(CONFIDENTIAL_CLAUSE)}</p>` : ''}
+    ${q.closingOn ? `<p>${esc(CLOSING)}</p>
+      <p class="sign">בכבוד רב,<br><b>${esc(o.signer || '')}</b>${o.signerTitle ? '<br>' + esc(o.signerTitle) : ''}${o.name ? '<br>' + esc(o.name) : ''}</p>
+      <p class="small">${esc(PS)}</p>` : ''}
+    ${q.returnOn ? `<div class="return"><p class="small"><b>חלק זה יתקיים לאחר סיום העבודה</b><br>${esc(RETURN_CLAUSE)}</p><p class="small">${esc(RETURN_NOTE)}</p></div>` : ''}
+  </div>
+  ${q.contractOn ? `
+  <div class="doc page-break">
+    <h3 class="center">חוזה העבודה</h3>
+    <ol>${CONTRACT_CLAUSES.map(c => `<li>${esc(fill(c, o))}</li>`).join('')}</ol>
+    <p>לאחר שקראתי והבנתי את הצעת המחיר והסכם שכר הטרחה, אני מאשר/ת את הזמנת העבודה בחתימת ידי.</p>
+    <table class="sig"><tr><td></td><td></td><td></td><td></td></tr>
+      <tr><td>שם פרטי ומשפחה</td><td>מס' ת"ז</td><td>חתימה</td><td>תאריך</td></tr></table>
+  </div>` : ''}`;
+}
+
+function showPrint(q) {
+  printArea.innerHTML = `<div class="print-bar no-print">
+      <button class="btn primary" onclick="window.print()">הדפסה / שמירה כ-PDF</button>
+      <button class="btn" onclick="closePrint()">סגירה</button>
+      <span class="muted">בחלון ההדפסה אפשר לבחור "שמירה כ-PDF" כדי לשלוח ללקוח</span>
+    </div>` + quoteHtml(q);
+  printArea.hidden = false;
+  document.body.classList.add('printing');
+  document.title = `הצעת מחיר ${q.number}${q.client ? ' – ' + q.client : ''}`;
+}
+function closePrint() {
+  printArea.hidden = true;
+  document.body.classList.remove('printing');
+  document.title = 'רונן 2 – ניהול עסק';
+}
+function previewQuote() { showPrint(qDraft); }
+function printQuote(id) { showPrint(db.quotes.find(q => q.id === id)); }

@@ -83,6 +83,54 @@
   .type-pick input:not([value="income"]):checked + span { border-color: var(--expense); color: var(--expense); background: color-mix(in srgb, var(--expense) 12%, transparent); }
   .type-pick input:focus-visible + span { outline: 2px solid var(--accent); }
   .settle { display: flex; gap: 6px; align-items: center; margin-bottom: 16px; }
+
+  /* הצעות מחיר – עורך */
+  .qgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .qtoggle { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
+  .qtoggle.big { font-weight: 700; font-size: 16px; }
+  .qtoggle input, .qline input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+  .qsection:not(.on) { padding: 10px 16px; opacity: .75; }
+  .qsection.on { border-color: var(--accent); }
+  .field textarea { resize: vertical; font: inherit; }
+  .qlines { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+  .qline { display: flex; gap: 8px; align-items: center; }
+  .qline input:not([type=checkbox]) { flex: 1; min-width: 0; }
+  .qline.off input:not([type=checkbox]) { text-decoration: line-through; opacity: .55; }
+
+  /* הצעות מחיר – המסמך להדפסה (תמיד על רקע לבן) */
+  #printArea { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #7b8089; padding: 16px; }
+  body.printing { overflow: hidden; }
+  .print-bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+    background: var(--card); padding: 10px; border-radius: 10px; margin: 0 auto 16px; max-width: 210mm; }
+  .doc { background: #fff; color: #111; width: 210mm; max-width: 100%; margin: 0 auto 16px; padding: 16mm 18mm;
+    font-family: "David", "Times New Roman", serif; font-size: 12.5pt; line-height: 1.6; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
+  .doc .lh { text-align: center; border-bottom: 2px solid #1d2a44; padding-bottom: 8px; margin-bottom: 14px; }
+  .doc .lh-name { font-size: 22pt; font-weight: 700; color: #1d2a44; }
+  .doc .lh-sub { font-size: 12pt; color: #333; }
+  .doc .lh-contact { font-size: 10pt; color: #555; margin-top: 2px; }
+  .doc .meta { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .doc .subj { font-weight: 700; text-decoration: underline; text-align: center; font-size: 13.5pt; }
+  .doc h4 { margin: 14px 0 4px; font-size: 13pt; color: #1d2a44; }
+  .doc h4.big { text-decoration: underline; text-align: center; }
+  .doc p { margin: 6px 0; }
+  .doc ul, .doc ol { margin: 4px 0; padding-inline-start: 22px; }
+  .doc ol.heb { list-style-type: hebrew; }
+  .doc .small { font-size: 10.5pt; color: #333; }
+  .doc .sign { margin-top: 16px; }
+  .doc .center { text-align: center; text-decoration: underline; }
+  .doc .return { border-top: 1px solid #999; margin-top: 18px; padding-top: 6px; }
+  .doc table.sig { width: 100%; margin-top: 36px; border-collapse: collapse; }
+  .doc table.sig td { border: none; text-align: center; padding: 4px 8px; font-size: 10.5pt; color: #333; }
+  .doc table.sig tr:first-child td { border-bottom: 1px solid #111; height: 34px; }
+  @media print {
+    @page { size: A4; margin: 14mm; }
+    body.printing > *:not(#printArea) { display: none !important; }
+    body.printing { background: #fff; overflow: visible; }
+    #printArea { position: static; background: none; padding: 0; overflow: visible; }
+    .doc { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    .page-break { break-before: page; }
+    .no-print { display: none !important; }
+  }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -110,6 +158,7 @@
     <button data-tab="mine">הפרוייקטים שלי</button>
     <button data-tab="alon">פרוייקטים עם אלון</button>
     <button data-tab="tx">כללי</button>
+    <button data-tab="quotes">📝 הצעות מחיר</button>
     <button data-tab="backup">גיבוי</button>
   </nav>
   <div class="user"><span id="userName"></span><button class="link" id="logoutBtn">יציאה</button></div>
@@ -164,6 +213,9 @@
   </section>
 
   <!-- גיבוי -->
+  <!-- הצעות מחיר (התוכן נבנה ב-quotes.js) -->
+  <section id="quotes"></section>
+
   <section id="backup">
     <div class="card">
       <h2 style="margin-top:0">גיבוי ושחזור</h2>
@@ -276,7 +328,7 @@
 
 <script>
 const MONTHS = ['ינו', 'פבר', 'מרץ', 'אפר', 'מאי', 'יוני', 'יולי', 'אוג', 'ספט', 'אוק', 'נוב', 'דצמ'];
-const COLLECTIONS = ['customers', 'transactions', 'projects', 'activities'];
+const COLLECTIONS = ['customers', 'transactions', 'projects', 'activities', 'quotes', 'settings'];
 const OWNERS = { mine: 'הפרוייקטים שלי', alon: 'פרוייקטים עם אלון קציר' };
 // משמרת מעקב / מדובבים = מה שמגיע לעובד (נכנס לרווח). תשלום = כסף שהועבר לו בפועל (לא נכנס לרווח, רק מקטין את היתרה שלו)
 // העברה עם אלון (settlement) = תשלום של החלק שלי מאלון אליי (או להפך); מקטינה את היתרה מול אלון
@@ -1138,7 +1190,8 @@ function autoCloseAlonProjects() {
 }
 
 function renderAll() {
-  autoCloseAlonProjects(); renderDash(); renderProjects('mine'); renderProjects('alon'); renderTx(); }
+  autoCloseAlonProjects(); renderDash(); renderProjects('mine'); renderProjects('alon'); renderTx(); renderQuotes(); }
 </script>
+<script src="quotes.js"></script>
 </body>
 </html>
