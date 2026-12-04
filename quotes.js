@@ -209,6 +209,25 @@ function qAddSection() {
 }
 function qRemoveSection(i) { qDraft.sections.splice(i, 1); renderQuoteEditor(); }
 
+// הצעות שנוצרו מהתבנית הישנה כוללות מחירים – מוחקים כל שורה עם ₪ ומשאירים שורה ריקה למילוי
+const PRICE = /₪|\d[\d,]*\s*ש"ח/;
+const hasPrices = q => JSON.stringify([q.sections.map(s => s.lines), q.terms, q.payment]).match(PRICE);
+function stripPrices() {
+  if (!confirm('למחוק מההצעה את כל השורות שיש בהן מחיר? במקומן תישאר שורה ריקה למילוי.')) return;
+  const clean = lines => lines.filter(l => !PRICE.test(l.text));
+  qDraft.sections.forEach(s => {
+    const had = s.lines.some(l => PRICE.test(l.text));
+    s.lines = clean(s.lines);
+    if (had && !s.lines.some(l => !l.text.trim())) s.lines.unshift({ text: '', enabled: true });
+  });
+  qDraft.terms = clean(qDraft.terms);
+  const hadPay = qDraft.payment.some(l => PRICE.test(l.text));
+  qDraft.payment = clean(qDraft.payment);
+  if (hadPay) qDraft.payment.unshift({ text: '', enabled: true });
+  renderQuoteEditor();
+  document.getElementById('qSaved').textContent = 'יש שינויים שלא נשמרו';
+}
+
 function renderQuoteEditor() {
   const q = qDraft, el = document.getElementById('qEditor');
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
@@ -218,6 +237,7 @@ function renderQuoteEditor() {
       <h2>${qId ? 'עריכת הצעת מחיר' : 'הצעת מחיר חדשה'} ${q.owner === 'alon' ? '– עם אלון' : ''}</h2>
       <span id="qSaved" class="muted"></span>
       <button class="btn" onclick="previewQuote()">תצוגה והדפסה</button>
+      ${hasPrices(q) ? `<button class="btn" onclick="stripPrices()">הסרת כל המחירים</button>` : ''}
       ${qId && q.status === 'approved' ? `<button class="btn" onclick="quoteToProject()">פתיחת פרוייקט מההצעה</button>` : ''}
       <button class="btn primary" onclick="saveQuote()">שמירה</button>
     </div>
