@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הצעות מחיר</title>
+<link rel="stylesheet" href="styles.css?v=3">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+</head>
+<body>
+<!-- דף נפרד להצעות מחיר: בלי תפריט ניהול העסק. כל הצעה נפתחת בלשונית משלה (quote.html?new=mine / ?id=...) -->
+
+<div id="login" hidden>
+  <div class="card center">
+    <h1 style="font-size:22px">הצעות מחיר</h1>
+    <p>יש להתחבר כדי לראות את הנתונים</p>
+    <button class="btn primary" id="loginBtn">התחברות עם Google</button>
+    <p id="loginErr" class="expense"></p>
+  </div>
+</div>
+<div id="loading" class="center">טוען...</div>
+
+<div id="app" hidden>
+<header>
+  <h1>📝 הצעות מחיר</h1>
+  <div class="user"><span id="userName"></span></div>
+</header>
+<main>
+  <section id="quotes" class="active"></section>
+</main>
+</div>
+
+<script>
+// ---------- בסיס משותף (Firebase, נתונים ופונקציות עזר) – מה שקובץ quotes.js צריך ----------
+const COLLECTIONS = ['quotes', 'settings'];
+firebase.initializeApp(window.FIREBASE_CONFIG);
+const auth = firebase.auth();
+const fs = firebase.firestore();
+fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+let db = { quotes: [], settings: [] };
+let user = null, unsub = [], started = false;
+const col = name => fs.collection('users').doc(user.uid).collection(name);
+const fail = e => alert('שמירה נכשלה: ' + e.message);
+const show = id => ['login', 'loading', 'app'].forEach(x => document.getElementById(x).hidden = x !== id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const js = v => esc(JSON.stringify(String(v ?? '')));
+const fmtDate = d => d ? esc(String(d).split('-').reverse().join('/')) : '';
+const today = () => new Date().toISOString().slice(0, 10);
+
+auth.onAuthStateChanged(u => {
+  unsub.forEach(f => f()); unsub = [];
+  user = u; db = { quotes: [], settings: [] };
+  if (!u) { show('login'); return; }
+  document.getElementById('userName').textContent = u.displayName || u.email;
+  show('loading');
+  const loaded = new Set();
+  COLLECTIONS.forEach(name => unsub.push(col(name).onSnapshot(snap => {
+    db[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    loaded.add(name);
+    if (loaded.size === COLLECTIONS.length) {
+      show('app');
+      if (!started) { started = true; openFromUrl(); } // הצעה חדשה / קיימת לפי הכתובת
+      renderQuotes();
+    }
+  }, err => {
+    if (err.code === 'permission-denied') { alert('לחשבון ' + (u.email || '') + ' אין הרשאה למערכת.'); auth.signOut(); }
+    else alert('שגיאה בטעינת הנתונים: ' + err.message);
+  })));
+});
+document.getElementById('loginBtn').onclick = () => {
+  document.getElementById('loginErr').textContent = '';
+  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+    .catch(e => document.getElementById('loginErr').textContent = 'ההתחברות נכשלה: ' + e.message);
+};
+</script>
+<script src="quotes.js?v=8"></script>
+</body>
+</html>

@@ -178,8 +178,8 @@ quotesSec.innerHTML = `
       <h2>הצעות מחיר</h2>
       <input id="qSearch" placeholder="חיפוש לקוח או נושא...">
       <button class="btn" onclick="openOfficeForm()">פרטי המשרד</button>
-      <button class="btn primary" onclick="editQuote(null, 'mine')">+ הצעת מחיר חדשה</button>
-      <button class="btn primary" onclick="editQuote(null, 'alon')">+ הצעה חדשה עם אלון</button>
+      <button class="btn primary" onclick="openQuoteTab('new=mine')">+ הצעת מחיר חדשה</button>
+      <button class="btn primary" onclick="openQuoteTab('new=alon')">+ הצעה חדשה עם אלון</button>
     </div>
     <div class="card"><div class="table-wrap"><table id="qTable"></table></div></div>
   </div>
@@ -205,9 +205,9 @@ function renderQuotes() {
       <td>${x.owner === 'alon' ? 'עם אלון' : 'שלי'}</td>
       <td class="wrap" style="font-size:13px">${esc((x.sections || []).filter(s => s.enabled).map(s => s.title).join(' · '))}</td>
       <td><span class="badge ${x.status === 'approved' ? 'open' : ''}">${QUOTE_STATUS[x.status] || ''}</span></td>
-      <td><button class="link" onclick="editQuote(${js(x.id)})">עריכה</button>
+      <td><button class="link" onclick="openQuoteTab('id=' + encodeURIComponent(${js(x.id)}))">עריכה</button>
           <button class="link" onclick="printQuote(${js(x.id)})">הדפסה / PDF</button>
-          <button class="link" onclick="duplicateQuote(${js(x.id)})">שכפול</button>
+          <button class="link" onclick="openQuoteTab('dup=' + encodeURIComponent(${js(x.id)}))">שכפול</button>
           <button class="link danger" onclick="deleteQuote(${js(x.id)})">מחיקה</button></td>
     </tr>`).join('');
 }
@@ -222,11 +222,22 @@ function duplicateQuote(id) {
   editQuote(null, x.owner, { ...x, number: String(nextQuoteNumber()), date: today(), status: 'draft' });
 }
 
+// כל הצעה נפתחת בלשונית משלה: quote.html?new=mine|alon, ?id=..., ?dup=...
+function openQuoteTab(params) { window.open('quote.html?' + params, '_blank'); }
+function openFromUrl() {
+  const p = new URLSearchParams(location.search);
+  const id = p.get('id'), dup = p.get('dup'), owner = p.get('new');
+  if (owner === 'mine' || owner === 'alon') editQuote(null, owner);
+  else if (id && db.quotes.some(q => q.id === id)) editQuote(id);
+  else if (dup && db.quotes.some(q => q.id === dup)) duplicateQuote(dup);
+}
+
 // ---------- עורך ההצעה ----------
 function editQuote(id, owner, preset) {
   qId = id || null;
   qDraft = id ? clone(db.quotes.find(q => q.id === id)) : (preset || newQuote(owner));
   delete qDraft.id;
+  document.title = `הצעת מחיר ${qDraft.number}`;
   document.querySelector('#quotes .qlist').hidden = true;
   document.getElementById('qEditor').hidden = false;
   renderQuoteEditor();
@@ -234,6 +245,8 @@ function editQuote(id, owner, preset) {
 }
 function closeQuoteEditor() {
   qId = null; qDraft = null;
+  if (location.search) history.replaceState(null, '', 'quote.html'); // הלשונית עוברת לרשימת ההצעות
+  document.title = 'הצעות מחיר';
   document.querySelector('#quotes .qlist').hidden = false;
   document.getElementById('qEditor').hidden = true;
   renderQuotes();
@@ -366,16 +379,17 @@ function saveQuote() {
   const id = qId || uid();
   col('quotes').doc(id).set(clone(qDraft)).catch(fail);
   qId = id;
+  history.replaceState(null, '', 'quote.html?id=' + encodeURIComponent(id)); // רענון הלשונית יחזיר לאותה הצעה
   const s = document.getElementById('qSaved');
   if (s) s.textContent = 'נשמר ✓';
 }
 
 // הצעה שאושרה → פרוייקט חדש עם שם, לקוח וסוג (שלי / עם אלון)
+// נפתח בתוכנת ניהול העסק בלשונית חדשה, עם טופס פרוייקט ממולא
 function quoteToProject() {
   const q = qDraft;
-  openProjectForm(q.owner);
-  projForm.elements.name.value = q.subject.replace(/^הצעת מחיר\s*(ל|–|-)?\s*/, '') || q.client;
-  projForm.elements.client.value = q.client;
+  const p = new URLSearchParams({ newProject: q.owner, name: q.subject.replace(/^הצעת מחיר\s*(ל|–|-)?\s*/, '') || q.client, client: q.client });
+  window.open('./?' + p, '_blank');
 }
 
 // ---------- פרטי המשרד ----------
@@ -440,7 +454,7 @@ function quoteHtml(q) {
       ${o.subtitle ? `<div class="lh-sub">${esc(o.subtitle)}</div>` : ''}
       ${contact ? `<div class="lh-contact">${contact}</div>` : ''}
     </div>
-    <div class="meta"><span>תאריך: ${esc(dotDate(q.date))}</span><span>ה.מ.: ${esc(q.number)}</span></div>
+    <table class="meta"><tr><td>תאריך: ${esc(dotDate(q.date))}</td><td style="text-align:left">ה.מ.: ${esc(q.number)}</td></tr></table>
     <p>לכבוד<br><b>${esc(q.client)}</b><br>ג.נ.,</p>
     ${q.subject ? `<p class="subj">הנדון: ${esc(q.subject)}</p>` : ''}
     ${q.opening ? `<p>${esc(q.opening)}</p>` : ''}
@@ -452,7 +466,7 @@ function quoteHtml(q) {
       ${s.text ? `<p>${esc(s.text)}</p>` : ''}
       ${on(s.lines).length ? `<ul>${on(s.lines).map(l => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}`).join('')}
     ${plan.length ? `<h4>תוכנית העבודה</h4><ol>${plan.map(l => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
-    ${terms.length ? `<h4 class="big">האותיות הגדולות</h4><ol class="heb">${terms.map(l => `<li>${esc(l.text)}</li>`).join('')}</ol>` : ''}
+    ${terms.length ? `<h4 class="big">האותיות הגדולות</h4>${terms.map((l, i) => `<p class="term"><b>${hebNum(i + 1)}.</b> ${esc(l.text)}</p>`).join('')}` : ''}
     ${q.bankOn && o.bank ? `<p>פרטי חשבון להעברה: ${esc(o.bank)}</p>` : ''}
     ${q.confidentialOn ? `<p class="small">${esc(CONFIDENTIAL_CLAUSE)}</p>` : ''}
     ${q.closingOn ? `<p>${esc(CLOSING)}</p>
@@ -465,17 +479,29 @@ function quoteHtml(q) {
     <h3 class="center">חוזה העבודה</h3>
     <ol>${CONTRACT_CLAUSES.map(c => `<li>${esc(fill(c, o))}</li>`).join('')}</ol>
     <p>לאחר שקראתי והבנתי את הצעת המחיר והסכם שכר הטרחה, אני מאשר/ת את הזמנת העבודה בחתימת ידי.</p>
-    <table class="sig"><tr><td></td><td></td><td></td><td></td></tr>
+    <table class="sig"><tr class="line"><td></td><td></td><td></td><td></td></tr>
       <tr><td>שם פרטי ומשפחה</td><td>מס' ת"ז</td><td>חתימה</td><td>תאריך</td></tr></table>
   </div>` : ''}`;
 }
 
+// מספור עברי לאותיות הגדולות: א, ב ... י, יא, יב ... כ, כא
+function hebNum(n) {
+  const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'], tens = ['', 'י', 'כ', 'ל', 'מ', 'נ'];
+  if (n === 15) return 'טו';
+  if (n === 16) return 'טז';
+  return tens[Math.floor(n / 10)] + ones[n % 10];
+}
+
+let printing = null; // ההצעה שמוצגת בחלון התצוגה
 function showPrint(q) {
+  printing = q;
   printArea.innerHTML = `<div class="print-bar no-print">
-      <button class="btn primary" onclick="window.print()">הדפסה / שמירה כ-PDF</button>
+      <button class="btn primary" onclick="savePdf()">שמירה כ-PDF</button>
+      <button class="btn primary" onclick="saveWord()">שמירה כ-Word</button>
+      <button class="btn" onclick="window.print()">הדפסה</button>
       <button class="btn" onclick="closePrint()">סגירה</button>
-      <span class="muted">בחלון ההדפסה אפשר לבחור "שמירה כ-PDF" כדי לשלוח ללקוח</span>
-    </div>` + quoteHtml(q);
+      <span class="muted" id="saveMsg"></span>
+    </div><div id="docs">` + quoteHtml(q) + '</div>';
   printArea.hidden = false;
   document.body.classList.add('printing');
   document.title = `הצעת מחיר ${q.number}${q.client ? ' – ' + q.client : ''}`;
@@ -483,7 +509,55 @@ function showPrint(q) {
 function closePrint() {
   printArea.hidden = true;
   document.body.classList.remove('printing');
-  document.title = 'רונן 2 – ניהול עסק';
+  document.title = qDraft ? `הצעת מחיר ${qDraft.number}` : 'הצעות מחיר';
 }
 function previewQuote() { showPrint(qDraft); }
 function printQuote(id) { showPrint(db.quotes.find(q => q.id === id)); }
+
+// ---------- שמירה כקובץ ----------
+const fileName = (q, ext) => `הצעת מחיר ${q.number}${q.client ? ' - ' + q.client : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + ext;
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const saveMsg = t => { const el = document.getElementById('saveMsg'); if (el) el.textContent = t; };
+
+// PDF: דרך חלון השמירה של הדפדפן (שם הקובץ נלקח מכותרת הדף). כך העברית נשמרת מדויקת –
+// ספריות PDF בדפדפן משבשות טקסט מימין לשמאל.
+function savePdf() {
+  saveMsg('בחלון שנפתח בחרו ביעד "שמירה כ-PDF" (Save as PDF) ולחצו שמירה');
+  setTimeout(() => window.print(), 50);
+}
+
+// Word: מסמך HTML ש-Word פותח כמסמך רגיל (‎.doc), עם עיצוב ועמוד A4
+const WORD_CSS = `
+  @page Section1 { size: 21cm 29.7cm; margin: 2cm 2cm 2cm 2cm; }
+  div.Section1 { page: Section1; }
+  body { direction: rtl; font-family: David, "Times New Roman", serif; font-size: 12.5pt; line-height: 1.5; }
+  p { margin: 4pt 0; }
+  .lh { text-align: center; border-bottom: 2px solid #1d2a44; padding-bottom: 6pt; margin-bottom: 10pt; }
+  .lh-name { font-size: 22pt; font-weight: bold; color: #1d2a44; }
+  .lh-sub { font-size: 12pt; }
+  .lh-contact { font-size: 10pt; color: #555555; }
+  table.meta { width: 100%; } table.meta td { border: none; padding: 0; }
+  .subj { font-weight: bold; text-decoration: underline; text-align: center; font-size: 13.5pt; }
+  h4 { font-size: 13pt; color: #1d2a44; margin: 12pt 0 3pt; }
+  h4.big { text-decoration: underline; text-align: center; }
+  h3.center { text-align: center; text-decoration: underline; }
+  .small { font-size: 10.5pt; }
+  table.sig { width: 100%; margin-top: 30pt; } table.sig td { text-align: center; font-size: 10.5pt; padding: 3pt; }
+  table.sig tr.line td { border-bottom: 1px solid #000000; height: 26pt; }`;
+function saveWord() {
+  const q = printing;
+  const body = quoteHtml(q).replace(/<div class="doc page-break">/g, '<br clear="all" style="page-break-before:always"><div class="doc">');
+  const html = `﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl">
+<head><meta charset="utf-8"><title>${esc(fileName(q, ''))}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>${WORD_CSS}</style></head>
+<body dir="rtl"><div class="Section1">${body}</div></body></html>`;
+  downloadBlob(new Blob([html], { type: 'application/msword' }), fileName(q, '.doc'));
+  saveMsg('קובץ ה-Word נשמר בתיקיית ההורדות ✓');
+}
