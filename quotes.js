@@ -7,7 +7,7 @@ const QUOTE_STATUS = { draft: 'טיוטה', sent: 'נשלחה', approved: 'או�
 const QUOTE_OPENING = 'בהמשך לשיחתנו ולאחר קבלת חומר רקע ראשוני, הנני מתכבד להעביר אליך הצעת מחיר לביצוע הפעולות עליהן דנו בשיחתנו.';
 
 // במקום המחיר יש מקום ריק (___) שממלאים בכל הצעה.
-// שורה היא טקסט (מסומנת כברירת מחדל) או off('...') – שורה חלופית שמופיעה בלי ✓ ומסמנים לפי הצורך.
+// שורה היא טקסט או off('...') – שורה חלופית (ניסוח אחר / תוספת). בהצעה חדשה כל השורות מסומנות.
 const BLANK = '___';
 const off = text => ({ text, on: false });
 const QUOTE_CATALOG = [
@@ -160,10 +160,11 @@ function newQuote(owner) {
     client: '', subject: '', opening: QUOTE_OPENING, goals: '',
     targetOn: false, target: { name: '', address: '', phone: '' },
     sections: QUOTE_CATALOG.map(s => ({ key: s.key, title: s.title, enabled: false, text: s.text,
-      lines: s.lines.map(l => typeof l === 'string' ? { text: l, enabled: true } : { text: l.text, enabled: l.on }) })),
+      lines: s.lines.map(l => ({ text: typeof l === 'string' ? l : l.text, enabled: true })) })),
     planOn: false, plan: '',
-    terms: QUOTE_TERMS.map(t => ({ text: fill(t.text, o), enabled: t.on })),
-    payment: QUOTE_PAYMENT.map(t => ({ text: t.text, enabled: t.on })),
+    // כל השורות פתוחות (מסומנות) בהצעה חדשה; מורידים ✓ ממה שלא רלוונטי
+    terms: QUOTE_TERMS.map(t => ({ text: fill(t.text, o), enabled: true })),
+    payment: QUOTE_PAYMENT.map(t => ({ text: t.text, enabled: true })),
     bankOn: true, closingOn: true, confidentialOn: false, returnOn: false, contractOn: false
   };
 }
