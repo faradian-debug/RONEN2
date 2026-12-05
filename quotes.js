@@ -216,6 +216,19 @@ function duplicateQuote(id) {
   editQuote(null, x.owner, { ...x, number: String(nextQuoteNumber()), date: today(), status: 'draft' });
 }
 
+// שורות שהוסרו מהתבנית – נמחקות גם מהצעות שכבר נשמרו (פעם אחת, בטעינת הדף)
+const REMOVED_LINES = [/^חקירות פרונטאליות וטלפוניות בכיסוי – מחיר כולל/];
+function purgeRemovedLines() {
+  db.quotes.forEach(q => {
+    let changed = false;
+    (q.sections || []).forEach(s => {
+      const kept = (s.lines || []).filter(l => !REMOVED_LINES.some(r => r.test(String(l.text || '').trim())));
+      if (kept.length !== (s.lines || []).length) { s.lines = kept; changed = true; }
+    });
+    if (changed) { const { id, ...data } = q; col('quotes').doc(id).set(data).catch(fail); }
+  });
+}
+
 // כל הצעה נפתחת בלשונית משלה: quote.html?new=mine|alon, ?id=..., ?dup=...
 function openQuoteTab(params) { window.open('quote.html?' + params, '_blank'); }
 function openFromUrl() {
