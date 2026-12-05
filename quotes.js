@@ -571,12 +571,28 @@ function downloadBlob(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+// חלון "שמירה בשם" – בוחרים תיקייה ושם קובץ. הדפדפן זוכר את התיקייה האחרונה.
+// בדפדפן שלא תומך בכך (למשל ספארי/פיירפוקס) הקובץ יורד לתיקיית ההורדות.
+async function saveFileAs(blob, name, desc, mime, ext) {
+  if (!window.showSaveFilePicker) { downloadBlob(blob, name); return 'downloads'; }
+  try {
+    const handle = await showSaveFilePicker({ id: 'quotes', suggestedName: name, startIn: 'documents',
+      types: [{ description: desc, accept: { [mime]: [ext] } }] });
+    const w = await handle.createWritable();
+    await w.write(blob);
+    await w.close();
+    return handle.name;
+  } catch (e) {
+    if (e.name === 'AbortError') return null; // המשתמש סגר את החלון
+    downloadBlob(blob, name); return 'downloads';
+  }
+}
 const saveMsg = t => { const el = document.getElementById('saveMsg'); if (el) el.textContent = t; };
 
 // PDF: דרך חלון השמירה של הדפדפן (שם הקובץ נלקח מכותרת הדף). כך העברית נשמרת מדויקת –
 // ספריות PDF בדפדפן משבשות טקסט מימין לשמאל.
 function savePdf() {
-  saveMsg('בחלון שנפתח בחרו ביעד "שמירה כ-PDF" (Save as PDF) ולחצו שמירה');
+  saveMsg('בחלון שנפתח בחרו ביעד "שמירה כ-PDF" ולחצו שמירה – ואז בחרו באיזו תיקייה לשמור');
   setTimeout(() => window.print(), 50);
 }
 
@@ -598,7 +614,7 @@ const WORD_CSS = `
   .small { font-size: 10.5pt; }
   table.sig { width: 100%; margin-top: 30pt; } table.sig td { text-align: center; font-size: 10.5pt; padding: 3pt; }
   table.sig tr.line td { border-bottom: 1px solid #000000; height: 26pt; }`;
-function saveWord() {
+async function saveWord() {
   const q = printing;
   const body = quoteHtml(q).replace(/<div class="doc page-break">/g, '<br clear="all" style="page-break-before:always"><div class="doc">');
   const html = `﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl">
@@ -606,6 +622,7 @@ function saveWord() {
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
 <style>${WORD_CSS}</style></head>
 <body dir="rtl"><div class="Section1">${body}</div></body></html>`;
-  downloadBlob(new Blob([html], { type: 'application/msword' }), fileName(q, '.doc'));
-  saveMsg('קובץ ה-Word נשמר בתיקיית ההורדות ✓');
+  const saved = await saveFileAs(new Blob([html], { type: 'application/msword' }), fileName(q, '.doc'), 'מסמך Word', 'application/msword', '.doc');
+  if (saved === 'downloads') saveMsg('קובץ ה-Word נשמר בתיקיית ההורדות ✓');
+  else if (saved) saveMsg('קובץ ה-Word נשמר ✓ (' + saved + ')');
 }
