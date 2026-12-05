@@ -264,8 +264,7 @@ function closeQuoteEditor() {
 
 // שדה שמתעדכן ישירות ב-qDraft לפי data-path (למשל sections.2.lines.0.text)
 const qInput = (path, value, attrs = '') => `<input data-path="${path}" value="${esc(value)}" ${attrs}>`;
-const qArea = (path, value, rows = 3) => `<textarea data-path="${path}" rows="${rows}">${esc(value)}</textarea>
-  <div class="ai-row">${aiBtn(path)}</div>`;
+const qArea = (path, value, rows = 3) => `<textarea data-path="${path}" rows="${rows}">${esc(value)}</textarea>`;
 const qCheck = (path, on, rerender = true) => `<input type="checkbox" data-path="${path}" ${on ? 'checked' : ''} ${rerender ? 'data-rerender="1"' : ''}>`;
 
 // רשימת שורות עם ✓ (שורות מחיר, אותיות גדולות, תנאי תשלום)
@@ -275,7 +274,6 @@ function qLines(path, lines, addLabel) {
         ${DRAG}
         ${qCheck(`${path}.${i}.enabled`, l.enabled)}
         ${qInput(`${path}.${i}.text`, l.text, 'placeholder="כתבו כאן..." autocomplete="off"')}
-        ${aiBtn(`${path}.${i}.text`, true)}
         <button type="button" class="link danger" onclick="qRemove('${path}', ${i})" title="מחיקת השורה">✕</button>
       </div>`).join('')}
     <button type="button" class="link" onclick="qAdd('${path}')">+ ${addLabel}</button></div>`;
@@ -452,10 +450,6 @@ officeDlg.innerHTML = `<form method="dialog" id="officeForm">
     <h3>פרטי המשרד לכותרת ההצעה</h3>
     <div class="field"><label>הפרטים עבור</label><select name="profile"><option value="mine">הצעות שלי</option><option value="alon">הצעות עם אלון</option></select></div>
     ${OFFICE_FIELDS.map(([k, l]) => `<div class="field"><label>${l}</label><input name="${k}" autocomplete="off"></div>`).join('')}
-    <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
-    <div class="field"><label>מפתח Claude API – לכפתור "✨ ניסוח מקצועי" (משותף לכל ההצעות)</label>
-      <input name="aiKey" type="password" autocomplete="off" placeholder="sk-ant-..." dir="ltr"></div>
-    <p class="hint">המפתח נשמר בחשבון שלך בלבד (רק אתה יכול לקרוא אותו). מקבלים אותו ב-console.anthropic.com.</p>
     <div class="actions">
       <button class="btn primary" value="save">שמירה</button>
       <button class="btn" value="cancel" formnovalidate>ביטול</button>
@@ -477,7 +471,6 @@ function openOfficeForm() {
   officeForm.elements.profile.value = 'mine';
   officeForm.elements.profile.dataset.prev = 'mine';
   loadOfficeProfile();
-  officeForm.elements.aiKey.value = aiKey();
   officeDlg.showModal();
 }
 officeForm.elements.profile.onchange = e => {
@@ -489,82 +482,7 @@ officeForm.onsubmit = ev => {
   if (ev.submitter?.value !== 'save') return;
   keepOfficeProfile(officeForm.elements.profile.value);
   col('settings').doc('office').set(officeEdit).catch(fail);
-  const key = officeForm.elements.aiKey.value.trim();
-  if (key !== aiKey()) col('settings').doc('ai').set({ apiKey: key }).catch(fail);
 };
-
-// ---------- ✨ ניסוח מקצועי עם Claude ----------
-// הקריאה ל-Claude נעשית מהדפדפן עם מפתח ה-API של המשתמש (נשמר במסמך settings/ai, שרק הוא יכול לקרוא).
-// הספרייה הרשמית נטענת רק בלחיצה הראשונה.
-const ANTHROPIC_SDK = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.12.0/+esm';
-const aiKey = () => (db.settings.find(d => d.id === 'ai') || {}).apiKey || '';
-let claude = null, claudeKey = '';
-async function getClaude() {
-  const key = aiKey();
-  if (!key) throw new Error('NO_KEY');
-  if (!claude || claudeKey !== key) {
-    const { default: Anthropic } = await import(ANTHROPIC_SDK);
-    // המפתח של המשתמש עצמו, בדפדפן שלו – לא נשמר בקוד ולא בגיטהאב
-    claude = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
-    claudeKey = key;
-  }
-  return claude;
-}
-const REWRITE_SYSTEM = `אתה עורך לשון במשרד חקירות פרטיות בישראל, שמנסח הצעות מחיר ללקוחות.
-המשתמש ישלח טקסט שכתב בעצמו בתוך <text>, ואת סוג השדה בהצעת המחיר.
-נסח מחדש את הטקסט בעברית מקצועית, רשמית, ברורה וחד-משמעית, כפי שהיה מופיע בהצעת מחיר של משרד חקירות מקצועי.
-כללים:
-- שמור על כל העובדות, השמות, המספרים, הסכומים והמקומות הריקים (___) בדיוק כפי שהם. אל תוסיף מידע, הבטחות או פרטים שלא נכתבו.
-- אם הטקסט הוא שורה אחת או משפט קצר, החזר שורה אחת או משפט קצר.
-- השתמש במונחים מקצועיים מתחום החקירות (למשל: הנבדק / הנדון, מזמין העבודה, איסוף מידע, תיעוד) רק כשהם מתאימים לתוכן.
-- החזר רק את הטקסט המנוסח, בלי הקדמה, בלי מרכאות ובלי הסברים.`;
-async function rewriteText(text, fieldName) {
-  const client = await getClaude();
-  const response = await client.beta.messages.create({
-    model: 'claude-opus-5-5',
-    max_tokens: 16000,
-    output_config: { effort: 'medium' },
-    // אם Claude Opus 5.5 מסרב, מודל חלופי ממשיך אוטומטית
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system: REWRITE_SYSTEM,
-    messages: [{ role: 'user', content: `סוג השדה: ${fieldName}\n\n<text>\n${text}\n</text>` }],
-  });
-  if (response.stop_reason === 'refusal') throw new Error('REFUSAL');
-  const out = response.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
-  if (!out) throw new Error('EMPTY');
-  return out;
-}
-// כפתור ✨ ליד שדה: מנסח, מחליף את הטקסט, ומשאיר "ביטול" שמחזיר את הנוסח הקודם
-const aiBtn = (path, small) => `<button type="button" class="ai-btn ${small ? 'small' : ''}" onclick="aiRewrite('${path}', this)" title="ניסוח מקצועי וברור יותר עם Claude">✨${small ? '' : ' ניסוח מקצועי'}</button>`;
-async function aiRewrite(path, btn) {
-  const el = document.querySelector(`#qEditor [data-path="${path}"]`);
-  const text = el.value.trim();
-  if (!text) { alert('השדה ריק – כתבו קודם טקסט, ואז לחצו על ✨ כדי לנסח אותו.'); return; }
-  const field = el.closest('.qsection')?.querySelector('.qsec-head label')?.textContent.trim()
-    || el.closest('.field')?.querySelector('label')?.textContent.trim()
-    || el.closest('.card')?.querySelector('h3')?.textContent.trim() || 'שדה בהצעת מחיר';
-  const label = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = '⏳ מנסח...';
-  try {
-    const out = await rewriteText(text, field);
-    const before = el.value;
-    el.value = out;
-    el.dispatchEvent(new Event('input', { bubbles: true })); // נשמר בהצעה כמו הקלדה רגילה
-    btn.nextElementSibling?.classList.contains('ai-undo') && btn.nextElementSibling.remove();
-    const undo = document.createElement('button');
-    undo.type = 'button'; undo.className = 'link ai-undo'; undo.textContent = 'ביטול הניסוח';
-    undo.onclick = () => { el.value = before; el.dispatchEvent(new Event('input', { bubbles: true })); undo.remove(); };
-    btn.after(undo);
-  } catch (e) {
-    if (e.message === 'NO_KEY') {
-      if (confirm('כדי להשתמש בניסוח המקצועי צריך להזין מפתח Claude API ב"פרטי המשרד". לפתוח עכשיו?')) openOfficeForm();
-    } else if (e.status === 401) alert('מפתח ה-API לא תקין. בדקו אותו ב"פרטי המשרד".');
-    else if (e.status === 429) alert('יותר מדי בקשות ברגע זה. נסו שוב בעוד דקה.');
-    else if (e.message === 'REFUSAL') alert('Claude לא ניסח את הטקסט הזה. אפשר לנסות לנסח אותו אחרת.');
-    else alert('הניסוח נכשל: ' + (e.message || e));
-  } finally { btn.disabled = false; btn.innerHTML = label; }
-}
 
 // ---------- המסמך להדפסה ----------
 const printArea = document.createElement('div');

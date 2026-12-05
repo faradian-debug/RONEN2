@@ -89,15 +89,6 @@ dialog h3 { margin-top: 0; }
 .qlines { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .qline { display: flex; gap: 8px; align-items: center; }
 .qline input:not([type=checkbox]) { flex: 1; min-width: 0; }
-/* ✨ ניסוח מקצועי */
-.ai-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-.ai-btn { font: inherit; font-size: 13px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent); border-radius: 14px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
-.ai-btn:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.ai-btn:disabled { opacity: .7; cursor: wait; }
-.ai-btn.small { flex: none; padding: 4px 7px; border-radius: 8px; }
-.ai-undo { font-size: 13px; white-space: nowrap; }
-.qline .ai-undo { flex: none; }
 
 /* ידית גרירה – לחיצה קבועה וגרירה */
 .qdrag { flex: none; cursor: grab; touch-action: none; user-select: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 4px; border-radius: 6px; }
