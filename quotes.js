@@ -364,6 +364,8 @@ function renderQuoteEditor() {
       </div>
       <div class="field"><label>פתיחה</label>${qArea('opening', q.opening, 2)}</div>
       <div class="field"><label>מטרות החקירה כפי שהוצגו לנו</label>${qArea('goals', q.goals, 3)}</div>
+      <label class="qtoggle">${qCheck('planOn', q.planOn)} תוכנית העבודה / שלבים</label>
+      ${q.planOn ? `<div class="field"><label>שלב בכל שורה</label>${qArea('plan', q.plan, 4)}</div>` : ''}
       <label class="qtoggle">${qCheck('targetOn', q.targetOn)} פרטי הנבדק</label>
       ${q.targetOn ? `<div class="qgrid">
         <div class="field"><label>שם</label>${qInput('target.name', q.target.name, 'autocomplete="off"')}</div>
@@ -387,11 +389,6 @@ function renderQuoteEditor() {
           ${s.key === 'custom' ? `<button type="button" class="link danger" onclick="qRemoveSection(${i})">מחיקת הסעיף</button>` : ''}` : ''}
       </div>`).join('')}<span class="qlist-end"></span></div>
     <button class="btn" onclick="qAddSection()" style="margin-bottom:16px">+ סעיף חופשי</button>
-
-    <div class="card">
-      <label class="qtoggle big">${qCheck('planOn', q.planOn)} תוכנית העבודה / שלבים</label>
-      ${q.planOn ? `<div class="field"><label>שלב בכל שורה</label>${qArea('plan', q.plan, 4)}</div>` : ''}
-    </div>
 
     <div class="card">
       <h3 style="margin-top:0">האותיות הגדולות</h3>
@@ -510,13 +507,13 @@ function quoteHtml(q) {
     ${q.subject ? `<p class="subj">הנדון: ${esc(q.subject)}</p>` : ''}
     ${q.opening ? `<p>${esc(q.opening)}</p>` : ''}
     ${q.goals ? `<p><b>מטרות החקירה כפי שהוצגו לנו:</b> ${esc(q.goals)}</p>` : ''}
+    ${plan.length ? `<p><b>תוכנית העבודה:</b></p><ol>${plan.map(l => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
     ${q.targetOn && (q.target.name || q.target.address || q.target.phone) ? `<p><b>פרטי הנבדק:</b><br>
       ${[q.target.name && 'שם: ' + esc(q.target.name), q.target.address && 'כתובת: ' + esc(q.target.address), q.target.phone && 'טלפון: ' + esc(q.target.phone)].filter(Boolean).join('<br>')}</p>` : ''}
     ${sections.map((s, i) => `
       <h4>${i + 1}. ${esc(s.title)}</h4>
       ${s.text ? `<p>${esc(s.text)}</p>` : ''}
       ${on(s.lines).length ? `<ul>${on(s.lines).map(l => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}`).join('')}
-    ${plan.length ? `<h4>תוכנית העבודה</h4><ol>${plan.map(l => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
     ${terms.length ? `<h4 class="big">האותיות הגדולות</h4>${terms.map((l, i) => `<p class="term"><b>${hebNum(i + 1)}.</b> ${esc(l.text)}</p>`).join('')}` : ''}
     ${q.bankOn && o.bank ? `<p>פרטי חשבון להעברה: ${esc(o.bank)}</p>` : ''}
     ${q.confidentialOn ? `<p class="small">${esc(CONFIDENTIAL_CLAUSE)}</p>` : ''}
