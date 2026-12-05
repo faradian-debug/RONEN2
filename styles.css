@@ -89,10 +89,13 @@ dialog h3 { margin-top: 0; }
 .qlines { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .qline { display: flex; gap: 8px; align-items: center; }
 .qline input:not([type=checkbox]) { flex: 1; min-width: 0; }
-.qarrows { display: flex; gap: 2px; flex: none; }
-.qarrow { font: inherit; font-size: 12px; line-height: 1; padding: 6px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--accent); cursor: pointer; }
-.qarrow:disabled { color: var(--line); cursor: default; }
-.qsec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* ידית גרירה – לחיצה קבועה וגרירה */
+.qdrag { flex: none; cursor: grab; touch-action: none; user-select: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 4px; border-radius: 6px; }
+.qdrag:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.dragging { opacity: .85; box-shadow: 0 6px 18px rgba(0,0,0,.18); background: var(--card); position: relative; z-index: 5; }
+.dragging .qdrag { cursor: grabbing; color: var(--accent); }
+body:has(.dragging) { user-select: none; }
+.qsec-head { display: flex; align-items: center; gap: 8px; }
 .qline.off input:not([type=checkbox]) { text-decoration: line-through; opacity: .55; }
 
 /* הצעות מחיר – המסמך להדפסה (תמיד על רקע לבן) */

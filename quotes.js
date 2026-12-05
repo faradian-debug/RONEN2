@@ -259,31 +259,54 @@ const qCheck = (path, on, rerender = true) => `<input type="checkbox" data-path=
 
 // רשימת שורות עם ✓ (שורות מחיר, אותיות גדולות, תנאי תשלום)
 function qLines(path, lines, addLabel) {
-  return `<div class="qlines">${lines.map((l, i) => `
-      <div class="qline ${l.enabled ? '' : 'off'}">
+  return `<div class="qlines" data-list="${path}">${lines.map((l, i) => `
+      <div class="qline ${l.enabled ? '' : 'off'}" data-row="${i}">
+        ${DRAG}
         ${qCheck(`${path}.${i}.enabled`, l.enabled)}
         ${qInput(`${path}.${i}.text`, l.text, 'placeholder="כתבו כאן..." autocomplete="off"')}
-        ${qArrows(`'${path}', ${i}`, i, lines.length)}
         <button type="button" class="link danger" onclick="qRemove('${path}', ${i})" title="מחיקת השורה">✕</button>
       </div>`).join('')}
     <button type="button" class="link" onclick="qAdd('${path}')">+ ${addLabel}</button></div>`;
 }
 const getPath = path => path.split('.').reduce((o, k) => o[k], qDraft);
 function qRemove(path, i) { getPath(path).splice(i, 1); renderQuoteEditor(); }
-// ▲▼ – העברת שורה (או סעיף) מקום אחד למעלה/למטה; ההצעה מודפסת לפי הסדר הזה
-function qArrows(args, i, n) {
-  return `<span class="qarrows">
-    <button type="button" class="qarrow" onclick="qMove(${args}, -1)" ${i === 0 ? 'disabled' : ''} title="העברה למעלה">▲</button>
-    <button type="button" class="qarrow" onclick="qMove(${args}, 1)" ${i === n - 1 ? 'disabled' : ''} title="העברה למטה">▼</button>
-  </span>`;
+
+// גרירה: לוחצים לחיצה ממושכת על ☰ וגוררים את השורה (או הסעיף) למעלה או למטה.
+// עובד בעכבר ובמגע; ההצעה מודפסת לפי הסדר החדש.
+const DRAG = '<span class="qdrag" title="לחיצה קבועה וגרירה למעלה או למטה">☰</span>';
+function startDrag(e) {
+  const handle = e.target.closest('.qdrag');
+  if (!handle) return;
+  const row = handle.closest('[data-row]'), box = row.parentElement;
+  e.preventDefault();
+  row.classList.add('dragging');
+  const rowsOf = () => [...box.children].filter(el => el.hasAttribute('data-row'));
+  const after = rowsOf().at(-1).nextElementSibling; // מה שבא אחרי השורות (כפתור "+ שורה")
+  const move = ev => {
+    // גלילה אוטומטית ליד קצה המסך
+    if (ev.clientY < 60) window.scrollBy(0, -14);
+    else if (ev.clientY > innerHeight - 60) window.scrollBy(0, 14);
+    const target = rowsOf().find(r => r !== row && ev.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+    box.insertBefore(row, target || after);
+  };
+  // מאזינים לכל הדף (לא לידית): הזזת השורה בדף מנתקת "תפיסה" של הידית עצמה
+  const end = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', end);
+    document.removeEventListener('pointercancel', end);
+    row.classList.remove('dragging');
+    const order = rowsOf().map(r => +r.dataset.row);
+    if (order.every((v, i) => v === i)) return; // לא זז
+    const path = box.dataset.list, list = getPath(path), moved = order.map(i => list[i]);
+    list.splice(0, list.length, ...moved);
+    renderQuoteEditor();
+    document.getElementById('qSaved').textContent = 'יש שינויים שלא נשמרו';
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
 }
-function qMove(path, i, dir) {
-  const list = getPath(path), j = i + dir;
-  if (j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
-  renderQuoteEditor();
-  document.getElementById('qSaved').textContent = 'יש שינויים שלא נשמרו';
-}
+document.getElementById('qEditor').addEventListener('pointerdown', startDrag);
 function qAdd(path) { getPath(path).push({ text: '', enabled: true }); renderQuoteEditor(); }
 function qAddSection() {
   qDraft.sections.push({ key: 'custom', title: 'סעיף נוסף', enabled: true, text: '', lines: [{ text: '', enabled: true }] });
@@ -340,11 +363,11 @@ function renderQuoteEditor() {
     </div>
 
     <h3>השירותים – מסמנים ✓ את מה שנכלל בהצעה</h3>
-    ${q.sections.map((s, i) => `
-      <div class="card qsection ${s.enabled ? 'on' : ''}">
+    <div data-list="sections">${q.sections.map((s, i) => `
+      <div class="card qsection ${s.enabled ? 'on' : ''}" data-row="${i}">
         <div class="qsec-head">
+          ${DRAG}
           <label class="qtoggle big">${qCheck(`sections.${i}.enabled`, s.enabled)} ${esc(s.title)}</label>
-          ${qArrows(`'sections', ${i}`, i, q.sections.length)}
         </div>
         ${s.enabled ? `
           <div class="field"><label>כותרת הסעיף</label>${qInput(`sections.${i}.title`, s.title)}</div>
@@ -352,7 +375,7 @@ function renderQuoteEditor() {
           <label class="hint">שורות מחיר – ממלאים את המחיר במקום ה-___ (רק המסומנות ייכנסו להצעה)</label>
           ${qLines(`sections.${i}.lines`, s.lines, 'שורה')}
           ${s.key === 'custom' ? `<button type="button" class="link danger" onclick="qRemoveSection(${i})">מחיקת הסעיף</button>` : ''}` : ''}
-      </div>`).join('')}
+      </div>`).join('')}<span class="qlist-end"></span></div>
     <button class="btn" onclick="qAddSection()" style="margin-bottom:16px">+ סעיף חופשי</button>
 
     <div class="card">
