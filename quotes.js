@@ -263,12 +263,27 @@ function qLines(path, lines, addLabel) {
       <div class="qline ${l.enabled ? '' : 'off'}">
         ${qCheck(`${path}.${i}.enabled`, l.enabled)}
         ${qInput(`${path}.${i}.text`, l.text, 'placeholder="כתבו כאן..." autocomplete="off"')}
+        ${qArrows(`'${path}', ${i}`, i, lines.length)}
         <button type="button" class="link danger" onclick="qRemove('${path}', ${i})" title="מחיקת השורה">✕</button>
       </div>`).join('')}
     <button type="button" class="link" onclick="qAdd('${path}')">+ ${addLabel}</button></div>`;
 }
 const getPath = path => path.split('.').reduce((o, k) => o[k], qDraft);
 function qRemove(path, i) { getPath(path).splice(i, 1); renderQuoteEditor(); }
+// ▲▼ – העברת שורה (או סעיף) מקום אחד למעלה/למטה; ההצעה מודפסת לפי הסדר הזה
+function qArrows(args, i, n) {
+  return `<span class="qarrows">
+    <button type="button" class="qarrow" onclick="qMove(${args}, -1)" ${i === 0 ? 'disabled' : ''} title="העברה למעלה">▲</button>
+    <button type="button" class="qarrow" onclick="qMove(${args}, 1)" ${i === n - 1 ? 'disabled' : ''} title="העברה למטה">▼</button>
+  </span>`;
+}
+function qMove(path, i, dir) {
+  const list = getPath(path), j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  renderQuoteEditor();
+  document.getElementById('qSaved').textContent = 'יש שינויים שלא נשמרו';
+}
 function qAdd(path) { getPath(path).push({ text: '', enabled: true }); renderQuoteEditor(); }
 function qAddSection() {
   qDraft.sections.push({ key: 'custom', title: 'סעיף נוסף', enabled: true, text: '', lines: [{ text: '', enabled: true }] });
@@ -327,7 +342,10 @@ function renderQuoteEditor() {
     <h3>השירותים – מסמנים ✓ את מה שנכלל בהצעה</h3>
     ${q.sections.map((s, i) => `
       <div class="card qsection ${s.enabled ? 'on' : ''}">
-        <label class="qtoggle big">${qCheck(`sections.${i}.enabled`, s.enabled)} ${esc(s.title)}</label>
+        <div class="qsec-head">
+          <label class="qtoggle big">${qCheck(`sections.${i}.enabled`, s.enabled)} ${esc(s.title)}</label>
+          ${qArrows(`'sections', ${i}`, i, q.sections.length)}
+        </div>
         ${s.enabled ? `
           <div class="field"><label>כותרת הסעיף</label>${qInput(`sections.${i}.title`, s.title)}</div>
           <div class="field"><label>תיאור</label>${qArea(`sections.${i}.text`, s.text, 3)}</div>
