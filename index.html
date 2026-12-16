@@ -297,7 +297,7 @@ function goTab(tab) {
 // תשלום מהלקוח יכול להיות "צפוי" (received: false) – נכנס למחיר אבל לא לכסף שהתקבל.
 // הרווח מחושב לפי המחיר שסוכם (price), ואם לא הוזן – לפי כל התשלומים מהלקוח.
 const isReceived = a => a.received !== false;
-function projectStats(p) {
+function baseStats(p) {
   const acts = db.activities.filter(a => a.projectId === p.id);
   const by = k => sum(acts.filter(a => a.kind === k), a => a.amount);
   const s = { acts, tracking: by('tracking'), elicitor: by('elicitor'), other: by('other'), paid: by('payment') };
@@ -326,6 +326,46 @@ function projectStats(p) {
     if (s.legacySettled) s.balance = 0;
     s.paidOff = s.balance === 0 && (s.transfers.length > 0 || s.legacySettled); // אלון שילם לי הכל
   }
+  return s;
+}
+// עודף: אם אלון העביר בפרוייקט יותר ממה שהוא חייב בו, העודף עובר לחוב הבא בתור –
+// הפרוייקט הוותיק ביותר (לפי תאריך פתיחה) שאלון עוד חייב בו. עודף שלא נשאר לו חוב – נשאר בפרוייקט.
+let carryCache = null;
+function alonCarry() {
+  if (carryCache && carryCache.acts === db.activities && carryCache.projects === db.projects) return carryCache.map;
+  const list = db.projects.filter(p => p.owner === 'alon').map(p => ({ p, s: baseStats(p) }))
+    .sort((a, b) => (a.p.startDate || '').localeCompare(b.p.startDate || '') || byName(a.p, b.p));
+  const map = new Map(list.map(o => [o.p.id, { out: [], in: [] }]));
+  const left = new Map(list.map(o => [o.p.id, o.s.balance]));
+  for (const src of list) {
+    // רק מה שאלון שילם מעבר לחוב (לא כסף של לקוח שנמצא אצלי)
+    let extra = src.s.balance < 0 && src.s.fromAlon > 0 ? round2(Math.min(-src.s.balance, src.s.fromAlon)) : 0;
+    for (const dst of list) {
+      if (extra <= 0) break;
+      const owed = left.get(dst.p.id);
+      if (dst === src || owed <= 0) continue;
+      const amount = round2(Math.min(extra, owed));
+      extra = round2(extra - amount);
+      left.set(dst.p.id, round2(owed - amount));
+      map.get(src.p.id).out.push({ id: dst.p.id, name: dst.p.name, amount });
+      map.get(dst.p.id).in.push({ id: src.p.id, name: src.p.name, amount });
+    }
+  }
+  carryCache = { acts: db.activities, projects: db.projects, map };
+  return map;
+}
+function projectStats(p) {
+  const s = baseStats(p);
+  if (p.owner !== 'alon' || s.legacySettled) return s;
+  const c = alonCarry().get(p.id) || { out: [], in: [] };
+  s.carryOut = c.out; s.carryIn = c.in;
+  const moved = round2(sum(c.in, x => x.amount) - sum(c.out, x => x.amount)); // לפני מע"מ
+  if (moved) {
+    s.balance = round2(s.balance - moved);
+    s.fromAlon = round2(s.fromAlon + moved);
+    s.fromAlonVat = round2(s.fromAlonVat + (moved < 0 ? -withVat(-moved) : withVat(moved)));
+  }
+  s.paidOff = s.balance === 0 && (s.transfers.length > 0 || c.in.length > 0);
   return s;
 }
 // לכל עוקב / מדובב בפרוייקט: כמה מגיע לו, כמה שולם וכמה נשאר
@@ -534,6 +574,8 @@ function renderProjectDetail(p, el) {
               <button class="link danger" onclick="delActivity(${js(a.id)})">מחיקה</button></td>
         </tr>`).join('')}
       </table></div>` : '<p class="muted" style="margin:0">אלון עוד לא העביר תשלום בפרוייקט הזה.</p>'}
+      ${(s.carryOut || []).map(c => `<p class="hint" style="margin-top:6px">עודף של ${money(withVat(c.amount))} (כולל מע"מ) מהתשלום בפרוייקט הזה הועבר לחוב בפרוייקט <button class="link" onclick="showProject('alon',${js(c.id)})">${esc(c.name)}</button></p>`).join('')}
+      ${(s.carryIn || []).map(c => `<p class="hint" style="margin-top:6px">${money(withVat(c.amount))} (כולל מע"מ) שולמו כאן מעודף בפרוייקט <button class="link" onclick="showProject('alon',${js(c.id)})">${esc(c.name)}</button></p>`).join('')}
       <p style="margin:10px 0 0;font-weight:600">אלון העביר לי עד כה ${money(s.fromAlonGross)} · <span class="${balanceClass(s.balance)}">${s.balance ? 'אלון חייב לי (כולל מע"מ): ' + balanceVat(s.balance) : 'אין יתרה – שולם הכל'}</span></p>
       ${s.legacySettled ? `<p class="hint" style="margin-top:6px">הפרוייקט סומן בעבר "התחשבנו", ולכן היתרה מוצגת כאפס.
         <button class="link" onclick="setSettled(${js(p.id)}, false)">ביטול הסימון</button> – כדי לרשום את התשלומים מאלון בפועל.</p>` : ''}
