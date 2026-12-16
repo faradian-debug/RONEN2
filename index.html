@@ -669,6 +669,12 @@ projForm.onsubmit = function (ev) {
     document.getElementById('projErr').textContent = 'כבר יש פרוייקט בשם הזה. בחרו שם אחר.';
     return;
   }
+  const open = editingProject && db.projects.find(x => x.id === editingProject);
+  if (projOwner === 'alon' && e.status.value === 'closed' && open && projectStats(open).balance !== 0) {
+    ev.preventDefault();
+    document.getElementById('projErr').textContent = 'יש עדיין יתרה מול אלון בפרוייקט הזה, ולכן הוא נשאר פתוח. הוא ייסגר לבד כשהיתרה תהיה אפס.';
+    return;
+  }
   const id = editingProject || uid();
   const data = { owner: projOwner, name, client: e.client.value.trim(), price: optNum(e.price), startDate: e.startDate.value, status: e.status.value, notes: e.notes.value.trim() };
   if (projOwner === 'alon') data.split = num(e.split);
@@ -1099,6 +1105,9 @@ document.getElementById('importFile').onchange = async e => {
 function autoCloseAlonProjects() {
   db.projects.filter(p => p.owner === 'alon' && p.status !== 'closed' && !p.autoClosed && projectStats(p).paidOff)
     .forEach(p => col('projects').doc(p.id).set({ status: 'closed', autoClosed: true }, { merge: true }).catch(fail));
+  // פרוייקט עם אלון שעדיין יש בו חוב (יתרה מול אלון) – נשאר פתוח, גם אם נסגר קודם
+  db.projects.filter(p => p.owner === 'alon' && p.status === 'closed' && projectStats(p).balance !== 0)
+    .forEach(p => col('projects').doc(p.id).set({ status: 'open', autoClosed: false }, { merge: true }).catch(fail));
 }
 
 // פתיחת פרוייקט מהצעת מחיר שאושרה (דף הצעות המחיר פותח כאן ?newProject=mine|alon&name=...&client=...)
